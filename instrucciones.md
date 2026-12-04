@@ -49,6 +49,8 @@ Test-Path "$env:APPDATA\sops\age"   # carpeta
 Test-Path $ageKey                    # clave
 ```
 
+`$ageKey` solo existe en la sesión actual de PowerShell. Si abres una nueva terminal, vuelve a definirla antes de usarla.
+
 Si la carpeta no existe (`False`), créala (si ya existe, el comando no hace nada):
 
 ```powershell
@@ -81,17 +83,17 @@ $env:SOPS_AGE_KEY_FILE = "C:\ruta\segura\keys.txt"
 
 `.sops.yaml` es la configuración del repositorio o carpeta: indica qué claves públicas se usan para cifrar cada fichero. Se puede guardar en Git porque contiene claves públicas, no privadas.
 
-En la raíz del proyecto, crea `.sops.yaml` con una regla como esta y sustituye el destinatario de ejemplo por la clave pública obtenida en el paso anterior:
+Si necesitas crear `.sops.yaml`, añade en la raíz del proyecto una regla como esta y sustituye el destinatario de ejemplo por la clave pública obtenida en el paso anterior:
 
 ```yaml
 creation_rules:
-  - path_regex: config\.yaml$
+  - path_regex: vault\.ya?ml$
     age: age1REEMPLAZAR_POR_LA_CLAVE_PUBLICA
 ```
 
 El patrón `path_regex` determina a qué ficheros se aplica la regla. Por ejemplo, `.*\.ya?ml$` abarcaría todos los ficheros YAML. Si hay reglas para varios ficheros, define una regla por destinatario o grupo de destinatarios y comprueba que los patrones coincidan con los nombres reales.
 
-En esta carpeta ya existe `.sops.yaml` y contiene una regla para `config.yaml`. Por tanto, consérvala y verifica que el destinatario configurado corresponde a una clave pública cuya clave privada esté disponible para las personas que deban descifrar el fichero.
+En esta carpeta ya existe `.sops.yaml` y contiene una regla para `vault.yml` o `vault.yaml`. Consérvala y verifica que el destinatario configurado corresponde a una clave pública cuya clave privada esté disponible para las personas que deban descifrar el fichero.
 
 ## 5. Cifrar, editar y descifrar
 
@@ -99,32 +101,42 @@ Ejecuta estos comandos desde la carpeta que contiene `.sops.yaml`, o indica la c
 
 ### Cifrar un YAML en texto claro
 
-El fichero debe coincidir con una regla de `.sops.yaml`. Para el ejemplo `config.yaml`:
+El fichero debe coincidir con una regla de `.sops.yaml`. Para `group_vars\all\vault.yml`:
 
 ```powershell
-sops --encrypt --in-place config.yaml
+sops --encrypt --in-place .\group_vars\all\vault.yml
 ```
 
 Hazlo solo si el fichero está actualmente en texto claro. Al terminar, sus valores deben aparecer cifrados y el documento incluirá metadatos `sops`.
 
 ### Crear o editar el fichero cifrado de forma segura
 
+Configura VS Code como editor para la sesión actual de PowerShell:
+
 ```powershell
-sops config.yaml
+$env:SOPS_EDITOR = "code --wait"
+sops .\group_vars\all\vault.yml
 ```
 
-SOPS abre el editor configurado en el sistema y cifra los cambios al guardar y cerrar. Si el fichero ya está cifrado, lo descifra temporalmente para editarlo y vuelve a cifrarlo al finalizar.
+Guarda los cambios y cierra la pestaña para que SOPS vuelva a cifrarlos. Durante la edición, el contenido está disponible temporalmente en texto claro. La variable `SOPS_EDITOR` solo dura en la sesión actual; vuelve a definirla si abres otra terminal. El comando `code` debe estar disponible en `PATH`.
 
 ### Consultar el contenido descifrado
 
 ```powershell
-sops --decrypt config.yaml
+sops --decrypt .\group_vars\all\vault.yml
 ```
 
-El texto descifrado se imprime en la terminal; evita ejecutarlo en pantallas o registros compartidos. Si necesitas generar una copia temporal:
+El texto descifrado se imprime en la terminal sin modificar el fichero cifrado; evita ejecutarlo en pantallas o registros compartidos. Para comprobar el descifrado sin mostrar el contenido:
 
 ```powershell
-sops --decrypt config.yaml > config.decrypted.yaml
+sops --decrypt .\group_vars\all\vault.yml > $null
+$LASTEXITCODE  # 0 indica éxito
+```
+
+Si necesitas generar una copia temporal:
+
+```powershell
+sops --decrypt .\group_vars\all\vault.yml > vault.decrypted.yaml
 ```
 
 No subas esa copia a Git, elimínala cuando termines y evita dejarla en carpetas sincronizadas o compartidas.
@@ -134,7 +146,7 @@ No subas esa copia a Git, elimínala cuando termines y evita dejarla en carpetas
 Para un fichero que está fuera del árbol donde SOPS encuentra `.sops.yaml`, indica la ruta de configuración:
 
 ```powershell
-sops --config "C:\ruta\al\proyecto\.sops.yaml" "C:\ruta\al\fichero\config.yaml"
+sops --config "C:\ruta\al\proyecto\.sops.yaml" "C:\ruta\al\fichero\vault.yml"
 ```
 
 Si el fichero coincide con una regla de esa configuración, se aplican sus destinatarios.
@@ -143,22 +155,24 @@ Si el fichero coincide con una regla de esa configuración, se aplican sus desti
 
 1. Guarda `.sops.yaml` y los ficheros cifrados en el repositorio.
 2. No guardes en el repositorio `keys.txt`, ficheros descifrados ni copias temporales. Si hace falta, añade sus nombres al `.gitignore`.
-3. Antes de preparar el commit, confirma que el fichero sigue cifrado:
+3. Antes de preparar el commit, revisa que los valores del fichero aparecen como `ENC[...]` y comprueba que se puede descifrar:
 
    ```powershell
-   sops --decrypt config.yaml
+   Get-Content .\group_vars\all\vault.yml
+   sops --decrypt .\group_vars\all\vault.yml > $null
+   $LASTEXITCODE  # 0 indica éxito
    git status --short
    ```
 
 4. Añade solo los ficheros de configuración pública y cifrados:
 
    ```powershell
-   git add .sops.yaml config.yaml
+   git add .sops.yaml .\group_vars\all\vault.yml
    git diff --cached
    git commit -m "Actualiza configuración cifrada"
    ```
 
-Git puede mostrar diferencias en el texto cifrado y los metadatos; no uses una versión descifrada para resolver conflictos ni la pegues en comentarios o tickets. Para resolver cambios, edita el fichero cifrado con `sops config.yaml` y vuelve a comprobarlo.
+Git puede mostrar diferencias en el texto cifrado y los metadatos; no uses una versión descifrada para resolver conflictos ni la pegues en comentarios o tickets. Para resolver cambios, edita el fichero cifrado con `sops .\group_vars\all\vault.yml` y vuelve a comprobarlo.
 
 ### Compartir el acceso con otra persona
 
@@ -167,7 +181,7 @@ Git puede mostrar diferencias en el texto cifrado y los metadatos; no uses una v
 3. Actualiza los destinatarios del fichero existente:
 
    ```powershell
-   sops updatekeys config.yaml
+   sops updatekeys .\group_vars\all\vault.yml
    ```
 
 4. Comparte `.sops.yaml` y el fichero cifrado por Git. Cada persona descifra usando su propia clave privada.
