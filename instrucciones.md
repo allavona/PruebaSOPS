@@ -41,29 +41,44 @@ sops --version
 
 ## 3. Crear una clave age
 
-En Windows, SOPS busca por defecto la clave privada en `%AppData%\sops\age\keys.txt`. Comprueba primero si existe la carpeta y si ya tienes una clave:
+En Windows, SOPS busca por defecto la clave privada en `%AppData%\sops\age\keys.txt`. Comprueba primero si existe la carpeta:
 
 ```powershell
-$ageKey = "$env:APPDATA\sops\age\keys.txt"
-Test-Path "$env:APPDATA\sops\age"   # carpeta
-Test-Path $ageKey                    # clave
+Test-Path "$env:APPDATA\sops\age"
 ```
 
-`$ageKey` solo existe en la sesión actual de PowerShell. Si abres una nueva terminal, vuelve a definirla antes de usarla.
-
-Si la carpeta no existe (`False`), créala (si ya existe, el comando no hace nada):
+Si muestra `False`, crea la carpeta (si ya existe, el comando no la modifica):
 
 ```powershell
 New-Item -ItemType Directory -Force "$env:APPDATA\sops\age"
 ```
 
-Si la clave devuelve `False`, créala:
+Ahora define la ruta de la clave y comprueba si el archivo existe:
+
+```powershell
+$ageKey = "$env:APPDATA\sops\age\keys.txt"
+Test-Path $ageKey
+```
+
+PowerShell mostrará el resultado debajo del comando:
+
+- `True`: el archivo existe. **No lo sobrescribas**, porque podría ser necesario para descifrar ficheros existentes.
+- `False`: el archivo no existe en esa ubicación. Puedes crearlo con:
 
 ```powershell
 age-keygen -o $ageKey
 ```
 
-Si devuelve `True`, **no la sobrescribas**: podría ser necesaria para descifrar ficheros que ya existen.
+`$ageKey` solo existe en la sesión actual de PowerShell. Si abres una nueva terminal, vuelve a definirla antes de usarla.
+
+El resultado `True` solo confirma que el archivo existe, no que sea la clave correcta. Si ya tienes un vault cifrado, puedes comprobar si SOPS consigue descifrarlo desde la raíz del proyecto:
+
+```powershell
+sops -d .\group_vars\all\vault.yml > $null
+$LASTEXITCODE  # 0 indica éxito
+```
+
+Esta comprobación no muestra los secretos ni modifica el vault.
 
 Obtén la clave pública para usarla en `.sops.yaml`:
 
