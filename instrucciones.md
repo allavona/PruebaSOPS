@@ -178,6 +178,17 @@ Git puede mostrar diferencias en el texto cifrado y los metadatos; no uses una v
 
 1. La otra persona genera su propio par de claves age y te comparte **solo su clave pública**.
 2. Añade esa clave pública a la regla `age` de `.sops.yaml` (se pueden especificar varios destinatarios separados por comas).
+
+   Por ejemplo, sustituye los siguientes marcadores por las claves públicas reales:
+
+   ```yaml
+   creation_rules:
+     - path_regex: vault\.ya?ml$
+       age: >-
+         age1CLAVE_PUBLICA_PERSONA_1,
+         age1CLAVE_PUBLICA_PERSONA_2
+   ```
+
 3. Actualiza los destinatarios del fichero existente:
 
    ```powershell
@@ -203,3 +214,39 @@ Si otra persona necesita descifrar un fichero, debe tener:
 - [SOPS: documentación y releases](https://github.com/getsops/sops)
 - [age: documentación e instalación](https://github.com/FiloSottile/age)
 - [Documentación de SOPS sobre age](https://getsops.io/docs/)
+
+## Guía rápida
+
+Con SOPS, age y la clave privada ya configurados, ejecuta estos comandos desde la raíz del proyecto:
+
+- **Editar el fichero cifrado** con VS Code:
+
+  ```powershell
+  $env:SOPS_EDITOR = "code --wait"
+  sops .\group_vars\all\vault.yml
+  ```
+
+  Guarda los cambios y cierra la pestaña; SOPS cifrará el fichero al finalizar. Vuelve a definir `SOPS_EDITOR` en cada sesión nueva de PowerShell.
+
+- **Comprobar el descifrado sin mostrar los secretos**:
+
+  ```powershell
+  sops -d .\group_vars\all\vault.yml > $null
+  $LASTEXITCODE  # 0 indica éxito
+  ```
+
+  Para ver los valores en la terminal, usa `sops -d .\group_vars\all\vault.yml`; el fichero original seguirá cifrado.
+
+- **Cifrar un fichero en texto claro**, solo si todavía no está cifrado:
+
+  ```powershell
+  sops -e -i .\group_vars\all\vault.yml
+  ```
+
+- **Actualizar los destinatarios** de un fichero ya cifrado después de cambiar las claves públicas en `.sops.yaml`:
+
+  ```powershell
+  sops updatekeys .\group_vars\all\vault.yml
+  ```
+
+Antes de subir cambios a Git, comprueba que los valores del fichero aparecen como `ENC[...]`. No compartas la clave privada ni subas copias descifradas; el contenido también está en texto claro mientras se edita.
